@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+.expo/
+.turbo/
+dist/
+coverage/
+*.log
+.env
+.env.local
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/.expo/
+apps/api/prisma/*.db
+apps/api/prisma/*.db-journal

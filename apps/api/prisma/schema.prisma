@@ -1,0 +1,174 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountType {
+  ANONYMOUS
+  REGISTERED
+}
+
+enum DevicePlatform {
+  ios
+  android
+  web
+}
+
+enum ItemType {
+  LINK
+  NOTE
+  IMAGE
+  FILE
+}
+
+enum ItemStatus {
+  UNREAD
+  LATER
+  IN_PROGRESS
+  COMPLETED
+  ARCHIVED
+  DELETED
+}
+
+enum ReminderStatus {
+  SCHEDULED
+  SENT
+  CANCELLED
+  FAILED
+}
+
+enum AnalysisStatus {
+  QUEUED
+  EXTRACTING
+  ANALYZING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+model User {
+  id          String      @id @default(uuid()) @db.Uuid
+  accountType AccountType @default(ANONYMOUS) @map("account_type")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  deletedAt   DateTime?   @map("deleted_at")
+  devices     Device[]
+  items       Item[]
+  userLinks   UserLink[]
+  saveRequests SaveRequest[]
+  reminders   Reminder[]
+
+  @@map("users")
+}
+
+model Device {
+  id           String         @id @default(uuid()) @db.Uuid
+  userId       String         @map("user_id") @db.Uuid
+  deviceId     String         @unique @map("device_id")
+  platform     DevicePlatform
+  pushToken    String?        @map("push_token")
+  appVersion   String?        @map("app_version")
+  lastActiveAt DateTime       @default(now()) @map("last_active_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("devices")
+}
+
+model Content {
+  id               String         @id @default(uuid()) @db.Uuid
+  normalizedUrl    String         @unique @map("normalized_url")
+  domain           String
+  title            String?
+  description      String?
+  siteName         String?        @map("site_name")
+  author           String?
+  imageUrl         String?        @map("image_url")
+  contentType      String?        @map("content_type")
+  publishedAt      DateTime?      @map("published_at")
+  analysisStatus   AnalysisStatus @default(QUEUED) @map("analysis_status")
+  extractionStatus String         @default("PENDING") @map("extraction_status")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  userLinks        UserLink[]
+
+  @@index([analysisStatus, createdAt])
+  @@map("contents")
+}
+
+model Item {
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  itemType     ItemType    @default(LINK) @map("item_type")
+  status       ItemStatus  @default(UNREAD)
+  source       String
+  savedAt      DateTime    @map("saved_at")
+  lastOpenedAt DateTime?   @map("last_opened_at")
+  completedAt  DateTime?   @map("completed_at")
+  archivedAt   DateTime?   @map("archived_at")
+  deletedAt    DateTime?   @map("deleted_at")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userLink     UserLink?
+  reminders    Reminder[]
+
+  @@index([userId, savedAt(sort: Desc)])
+  @@index([userId, status, savedAt(sort: Desc)])
+  @@index([userId, deletedAt, savedAt(sort: Desc)])
+  @@map("items")
+}
+
+model UserLink {
+  id           String        @id @db.Uuid
+  userId       String        @map("user_id") @db.Uuid
+  contentId    String        @map("content_id") @db.Uuid
+  originalUrl  String        @map("original_url")
+  item         Item          @relation(fields: [id], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content      Content       @relation(fields: [contentId], references: [id], onDelete: Restrict)
+  saveRequests SaveRequest[]
+
+  @@unique([userId, contentId])
+  @@map("user_links")
+}
+
+model Reminder {
+  id          String         @id @default(uuid()) @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  itemId      String         @map("item_id") @db.Uuid
+  scheduledAt DateTime       @map("scheduled_at")
+  timezone    String
+  status      ReminderStatus @default(SCHEDULED)
+  sentAt      DateTime?      @map("sent_at")
+  cancelledAt DateTime?      @map("cancelled_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item        Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, scheduledAt])
+  @@index([itemId])
+  @@map("reminders")
+}
+
+model SaveRequest {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  userLinkId      String   @map("user_link_id") @db.Uuid
+  clientRequestId String   @map("client_request_id") @db.Uuid
+  duplicate       Boolean  @default(false)
+  createdAt       DateTime @default(now()) @map("created_at")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userLink        UserLink @relation(fields: [userLinkId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientRequestId])
+  @@index([userLinkId])
+  @@map("save_requests")
+}
